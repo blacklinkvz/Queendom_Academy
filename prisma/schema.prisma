@@ -1,0 +1,152 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+model Teacher {
+ id String @id @default(cuid())
+ name String
+ bio String @default("")
+ color String @default("#f954b3")
+ classes Class[]
+}
+model Class {
+ id String @id @default(cuid())
+ title String
+ description String @default("")
+ day String
+ // Solo en cursos de fecha única; si es null, el curso se repite cada semana.
+ date DateTime? @db.Date
+ startTime String
+ endTime String
+ teacherId String
+ teacher Teacher @relation(fields:[teacherId], references:[id])
+ capacity Int @default(8)
+ isClosed Boolean @default(false)
+ seats Seat[]
+}
+model Plan {
+ id String @id @default(cuid())
+ name String
+ classes Int
+ // Horarios semanales distintos que incluye el plan; classes/slots = semanas.
+ slots Int @default(1)
+ priceClp Int
+ description String @default("")
+ active Boolean @default(true)
+}
+model Reservation {
+ id String @id @default(uuid())
+ seats Seat[]
+ studentName String
+ studentEmail String
+ studentPhone String
+ planName String
+ amountClp Int
+ enrollment Boolean @default(false)
+ paymentMethod String
+ paymentStatus String @default("PENDING")
+ reservationStatus String @default("CONFIRMED")
+ proofPath String?
+ // Cuenta que hizo la reserva; es null solo en reservas anteriores al registro de usuarios.
+ userId String?
+ user User? @relation(fields:[userId], references:[id], onDelete: Restrict)
+ // STUDENT: reserva para sí. GUARDIAN: la cuenta es del apoderado y studentName es el alumno.
+ bookedAs String @default("STUDENT")
+ termsId String?
+ terms Terms? @relation(fields:[termsId], references:[id], onDelete: Restrict)
+ createdAt DateTime @default(now())
+ @@index([userId])
+}
+model User {
+ id String @id @default(cuid())
+ firstName String
+ lastName String
+ rut String @unique
+ email String @unique
+ phone String
+ passwordHash String
+ // Enlace de un solo uso para cambiar la clave; se guarda solo su hash.
+ resetHash String? @unique
+ resetExpiresAt DateTime?
+ sessions UserSession[]
+ reservations Reservation[]
+ createdAt DateTime @default(now())
+}
+// El id es el hash del token de la cookie; el token nunca se guarda.
+model UserSession {
+ id String @id
+ userId String
+ user User @relation(fields:[userId], references:[id], onDelete: Cascade)
+ expiresAt DateTime
+ @@index([userId])
+ @@index([expiresAt])
+}
+// Versiones de los términos y condiciones; la vigente es la última.
+model Terms {
+ id String @id @default(cuid())
+ content String
+ reservations Reservation[]
+ createdAt DateTime @default(now())
+}
+// Un cupo ocupado: una reserva en una clase y fecha concretas.
+model Seat {
+ reservationId String
+ reservation Reservation @relation(fields:[reservationId], references:[id], onDelete: Cascade)
+ classId String
+ class Class @relation(fields:[classId], references:[id])
+ date DateTime @db.Date
+ @@id([reservationId, classId, date])
+ @@index([classId, date])
+}
+// El id es un HMAC del token de la cookie; el token nunca se guarda.
+model AdminSession {
+ id String @id
+ expiresAt DateTime
+ createdAt DateTime @default(now())
+ @@index([expiresAt])
+}
+// Imágenes subidas desde el panel. Viven en la base para no perderse al reconstruir el contenedor.
+model Image {
+ id String @id @default(uuid())
+ mime String
+ data Bytes
+ createdAt DateTime @default(now())
+ post Post?
+ notice Notice?
+}
+// Publicación del blog. Sin publishedAt nunca se ha publicado.
+model Post {
+ id String @id @default(cuid())
+ slug String @unique
+ title String
+ summary String @default("")
+ content String
+ imageId String? @unique
+ image Image? @relation(fields:[imageId], references:[id], onDelete: SetNull)
+ imageAlt String @default("")
+ published Boolean @default(false)
+ publishedAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([published, publishedAt])
+}
+// Aviso flotante de la página principal. frequency: session, daily u once.
+model Notice {
+ id String @id @default(cuid())
+ title String
+ body String @default("")
+ imageId String? @unique
+ image Image? @relation(fields:[imageId], references:[id], onDelete: SetNull)
+ imageAlt String @default("")
+ buttonText String @default("")
+ buttonUrl String @default("")
+ frequency String @default("session")
+ active Boolean @default(false)
+ startsOn DateTime? @db.Date
+ endsOn DateTime? @db.Date
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+}
